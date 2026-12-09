@@ -108,7 +108,9 @@ const [pendingDateFilter, setPendingDateFilter] = useState('TODAY');
 const [appliedCustomStartDate, setAppliedCustomStartDate] = useState<Date | null>(null);
 const [appliedCustomEndDate, setAppliedCustomEndDate] = useState<Date | null>(null);
 // for custom range
-const DEFAULT_HOOD_ID = process.env.EXPO_PUBLIC_DEFAULT_HOOD_ID;
+const DEFAULT_HOOD_ID =
+  process.env.EXPO_PUBLIC_DEFAULT_HOOD_ID ||
+  '731c1417-7e27-44ce-9194-35d1056b67d7';
 
 const {
   customStartDate,
@@ -210,7 +212,7 @@ const loadHoods = async () => {
 
     // Set default hood
     const defaultHood =
-      data.find((h: any) => h.id === DEFAULT_HOOD_ID) ||
+      data.find((hood: any) => String(hood.id) === String(DEFAULT_HOOD_ID)) ||
       data[0];
 
     if (defaultHood) {

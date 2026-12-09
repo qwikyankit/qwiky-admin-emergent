@@ -259,7 +259,7 @@ export default function Experts() {
     } else if (!draft.userId.trim()) {
       return 'This expert record is missing required account information';
     }
-    if (draft.expertises.some(item => !item.categoryId || !item.subcategoryId)) {
+    if (draft.expertises.some(item => !item.categoryId)) {
       return 'Complete or remove the unfinished expertise';
     }
     const invalidShift = draft.workingHours.some(
@@ -279,7 +279,7 @@ export default function Experts() {
     status: source.status || 'ACTIVE',
     expertises: source.expertises.map(item => ({
       categoryId: item.categoryId.trim(),
-      subcategoryId: item.subcategoryId.trim(),
+      subcategoryId: item.subcategoryId.trim() || null,
     })),
     workingHours: source.workingHours.map(day => ({
       dayOfWeek: day.dayOfWeek,
@@ -634,7 +634,7 @@ export default function Experts() {
 
             <Text style={styles.sectionTitle}>Expertise (optional)</Text>
             <Text style={styles.optionalHelp}>
-              You can add category expertise now or configure it later.
+              Select a category for category-wide availability, or optionally narrow it to a subcategory.
             </Text>
             {draft.expertises.map((item, index) => (
               <View key={index} style={styles.expertiseCard}>
@@ -654,7 +654,7 @@ export default function Experts() {
                 >
                   <Text style={item.subcategoryId ? styles.catalogValue : styles.catalogPlaceholder}>
                     {subcategories.find(subcategory => subcategory.id === item.subcategoryId)?.name ||
-                      'Select subcategory'}
+                      'All subcategories (optional)'}
                   </Text>
                   <Ionicons name="chevron-down" size={18} color={THEME.colors.textSecondary} />
                 </TouchableOpacity>
@@ -866,6 +866,17 @@ export default function Experts() {
               Select {catalogPicker?.type === 'category' ? 'category' : 'subcategory'}
             </Text>
             <ScrollView style={styles.hoodList} showsHorizontalScrollIndicator={false}>
+              {catalogPicker?.type === 'subcategory' && (
+                <TouchableOpacity
+                  style={styles.hoodOption}
+                  onPress={() => {
+                    updateExpertise(catalogPicker.index, 'subcategoryId', '');
+                    setCatalogPicker(null);
+                  }}
+                >
+                  <Text style={styles.hoodName}>All subcategories</Text>
+                </TouchableOpacity>
+              )}
               {(catalogPicker?.type === 'category'
                 ? categories
                 : subcategories.filter(

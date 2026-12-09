@@ -110,9 +110,14 @@ const getExpertEligibility = (expert, booking) => {
         expertise.subCategoryId ||
         expertise.subcategory?.id;
       if (subcategoryId) {
+        const categoryMatches =
+          !categoryId || String(expertCategoryId || '') === String(categoryId);
+        if (!expertSubcategoryId) {
+          return Boolean(categoryId) && categoryMatches;
+        }
         return (
-          String(expertSubcategoryId || '') === String(subcategoryId) &&
-          (!categoryId || String(expertCategoryId || '') === String(categoryId))
+          String(expertSubcategoryId) === String(subcategoryId) &&
+          categoryMatches
         );
       }
       return String(expertCategoryId || '') === String(categoryId);
