@@ -79,7 +79,9 @@ const normalizeExpert = (expert, fallbackHoodId, defaultHours = DEFAULT_HOURS) =
   status: expert.status || 'ACTIVE',
   expertises: (expert.expertises || expert.expertiseList || []).map(item => ({
     categoryId: item.categoryId || '',
+    categoryName: item.categoryName || item.category?.name || '',
     subcategoryId: item.subcategoryId || '',
+    subcategoryName: item.subcategoryName || item.subcategory?.name || '',
   })),
   workingHours: DAYS.map((_, index) => {
     const sourceHours =
@@ -135,11 +137,67 @@ export default function Experts() {
   const [picker, setPicker] = useState(null);
   const [dobPickerVisible, setDobPickerVisible] = useState(false);
   const [catalogPicker, setCatalogPicker] = useState(null);
+  const [selectedExpertGroupKey, setSelectedExpertGroupKey] = useState(null);
   const [toast, setToast] = useState({ visible: false, message: '', type: 'info' });
 
   const targetHoods = useMemo(
     () => hoods.filter(hood => hood.id !== hoodId),
     [hoods, hoodId],
+  );
+
+  const expertGroups = useMemo(() => {
+    const groups = new Map();
+
+    experts.forEach(expert => {
+      const context = normalizeExpert(expert, hoodId, hoodDefaultHours);
+      const assignments = context.expertises.length
+        ? context.expertises
+        : [{ categoryId: '', categoryName: '', subcategoryId: '', subcategoryName: '' }];
+      const addedScopes = new Set();
+
+      assignments.forEach(expertise => {
+        const categoryName =
+          expertise.categoryName ||
+          categories.find(category => category.id === expertise.categoryId)?.name ||
+          'Unassigned expertise';
+        const subcategoryName = expertise.categoryId
+          ? expertise.subcategoryName ||
+            subcategories.find(subcategory => subcategory.id === expertise.subcategoryId)?.name ||
+            'All subcategories'
+          : 'No category assigned';
+        const key = expertise.categoryId
+          ? `${expertise.categoryId}:${expertise.subcategoryId || 'all'}`
+          : 'unassigned';
+
+        if (addedScopes.has(key)) return;
+        addedScopes.add(key);
+
+        if (!groups.has(key)) {
+          groups.set(key, { key, categoryName, subcategoryName, experts: [] });
+        }
+        groups.get(key).experts.push({ expert, context });
+      });
+    });
+
+    return Array.from(groups.values()).sort((first, second) => {
+      if (first.key === 'unassigned') return 1;
+      if (second.key === 'unassigned') return -1;
+      const categoryOrder = first.categoryName.localeCompare(second.categoryName);
+      if (categoryOrder) return categoryOrder;
+      if (first.subcategoryName === 'All subcategories') return -1;
+      if (second.subcategoryName === 'All subcategories') return 1;
+      return first.subcategoryName.localeCompare(second.subcategoryName);
+    });
+  }, [categories, experts, hoodDefaultHours, hoodId, subcategories]);
+
+  const selectedExpertGroup = useMemo(() => {
+    if (expertGroups.length === 1) return expertGroups[0];
+    return expertGroups.find(group => group.key === selectedExpertGroupKey) || null;
+  }, [expertGroups, selectedExpertGroupKey]);
+
+  const visibleExpertGroups = useMemo(
+    () => (selectedExpertGroup ? [selectedExpertGroup] : []),
+    [selectedExpertGroup],
   );
 
   const returnToSettings = () =>
@@ -457,10 +515,58 @@ export default function Experts() {
               <Text style={styles.emptyText}>Add an expert and configure their expertise and shifts.</Text>
             </View>
           )}
-          {experts.map(expert => {
-            const context = normalizeExpert(expert, hoodId, hoodDefaultHours);
-            const openDays = context.workingHours.filter(day => !day.isClosed).length;
-            return (
+          {experts.length > 0 && expertGroups.length > 1 && !selectedExpertGroup && (
+            <View style={styles.groupChooser}>
+              <Text style={styles.groupChooserTitle}>Choose expertise</Text>
+              <Text style={styles.groupChooserHelp}>
+                Select a category or subcategory to view its experts.
+              </Text>
+              {expertGroups.map(group => (
+                <TouchableOpacity
+                  key={group.key}
+                  style={styles.groupChoice}
+                  onPress={() => setSelectedExpertGroupKey(group.key)}
+                  accessibilityRole="button"
+                >
+                  <View style={styles.groupChoiceIcon}>
+                    <Ionicons name="briefcase-outline" size={20} color={THEME.colors.primary} />
+                  </View>
+                  <View style={styles.groupHeaderCopy}>
+                    <Text style={styles.groupCategory}>{group.categoryName}</Text>
+                    <Text style={styles.groupSubcategory}>{group.subcategoryName}</Text>
+                  </View>
+                  <Text style={styles.groupCount}>
+                    {group.experts.length} {group.experts.length === 1 ? 'expert' : 'experts'}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={20} color={THEME.colors.textSecondary} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          {expertGroups.length > 1 && selectedExpertGroup && (
+            <TouchableOpacity
+              style={styles.backToGroups}
+              onPress={() => setSelectedExpertGroupKey(null)}
+              accessibilityRole="button"
+            >
+              <Ionicons name="arrow-back" size={18} color={THEME.colors.primary} />
+              <Text style={styles.backToGroupsText}>All expertise</Text>
+            </TouchableOpacity>
+          )}
+          {visibleExpertGroups.map(group => (
+            <View key={group.key} style={styles.expertGroup}>
+              <View style={styles.groupHeader}>
+                <View style={styles.groupHeaderCopy}>
+                  <Text style={styles.groupCategory}>{group.categoryName}</Text>
+                  <Text style={styles.groupSubcategory}>{group.subcategoryName}</Text>
+                </View>
+                <Text style={styles.groupCount}>
+                  {group.experts.length} {group.experts.length === 1 ? 'expert' : 'experts'}
+                </Text>
+              </View>
+              {group.experts.map(({ expert, context }) => {
+                const openDays = context.workingHours.filter(day => !day.isClosed).length;
+                return (
               <View key={context.userId} style={styles.card}>
                 <View style={styles.cardHeader}>
                   <View style={styles.avatar}>
@@ -553,8 +659,10 @@ export default function Experts() {
                   </TouchableOpacity>
                 </View>
               </View>
-            );
-          })}
+                );
+              })}
+            </View>
+          ))}
         </ScrollView>
       )}
 
@@ -946,6 +1054,19 @@ const styles = StyleSheet.create({
   emptyCard: { alignItems: 'center', backgroundColor: '#FFF', padding: 32, borderRadius: 18, borderWidth: 1, borderColor: THEME.colors.border },
   emptyTitle: { marginTop: 12, fontSize: 18, fontWeight: '700', color: THEME.colors.text },
   emptyText: { marginTop: 6, textAlign: 'center', color: THEME.colors.textSecondary },
+  groupChooser: { gap: 10 },
+  groupChooserTitle: { color: THEME.colors.text, fontSize: 20, fontWeight: '800' },
+  groupChooserHelp: { marginTop: -4, marginBottom: 4, color: THEME.colors.textSecondary, fontSize: 13 },
+  groupChoice: { minHeight: 76, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: THEME.colors.border, backgroundColor: '#FFF', flexDirection: 'row', alignItems: 'center', gap: 11 },
+  groupChoiceIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
+  backToGroups: { alignSelf: 'flex-start', marginBottom: 14, flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 7, paddingRight: 10 },
+  backToGroupsText: { color: THEME.colors.primary, fontSize: 13, fontWeight: '800' },
+  expertGroup: { marginBottom: 10 },
+  groupHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10, paddingHorizontal: 2 },
+  groupHeaderCopy: { flex: 1 },
+  groupCategory: { color: THEME.colors.text, fontSize: 17, fontWeight: '800' },
+  groupSubcategory: { marginTop: 2, color: THEME.colors.primary, fontSize: 12, fontWeight: '700' },
+  groupCount: { color: THEME.colors.textSecondary, fontSize: 12, fontWeight: '700' },
   card: { padding: 16, marginBottom: 12, backgroundColor: '#FFF', borderRadius: 18, borderWidth: 1, borderColor: THEME.colors.border },
   cardHeader: { flexDirection: 'row', alignItems: 'center' },
   avatar: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
